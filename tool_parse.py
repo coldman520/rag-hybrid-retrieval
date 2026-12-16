@@ -4,6 +4,10 @@ import json
 import hashlib
 from tool_file_utils import get_doc_path
 from pathlib import Path
+from logger import logger
+
+
+
 __PROJECT_RPPT = Path(__file__).resolve().parent
 output_dir =__PROJECT_RPPT/"output_dir"
 manifest_dir = output_dir/"mansfest.json"
@@ -50,7 +54,7 @@ class DocumentTracker:
             return True, "changed"  # 内容变了
         return False, "unchanged"  # 没变化
     
-    def mark_processed(self, file_path, chunk_ids):
+    def mark_processed(self, file_path):
         """记录文件已处理"""
         current_md5 = self.get_file_md5(file_path)
         
@@ -64,40 +68,37 @@ class DocumentTracker:
         self.manifest["files"].append({
             "path": str(file_path),
             "md5": current_md5,
-            "chunk_ids": chunk_ids,
             "processed_at": str(Path(file_path).stat().st_mtime)   #记录这个文件的最后修改时间
             #.stat()获得他的原数据，.st_mtime	从元数据里取出 modification time（最后修改时间）str(...)	把时间戳转成字符串，方便存进 JSON
         })
         self.save()
 
 
-def find_md_file(output_dir):
+def find_md_file(output_dir: str,path) -> str | None:
     """
     在 output_dir 目录下递归搜索，返回第一个找到的 .md 文件路径
     """
-    for dirpath, dirnames, filenames in os.walk(output_dir):
-        for f in filenames:
-            if f.endswith('.md'):
-                return os.path.join(dirpath, f)
+    filename = Path(path).stem
+    root = Path(output_dir/filename)
+    for md_file in root.rglob("*.md"):
+        return str(md_file)
     return None
 
 
-
-def file_parse(filename):
+def file_parse(path):
     """传入文件名自动解析返回解析完Markdown文件地址"""
     
     
     file_general = []
-    file_general.append(get_doc_path(filename)) 
+    file_general.append(get_doc_path(path)) 
     
     for path in file_general:
         with open(path,"rb") as f:
             pdf_bytes_list = f.read()
-            pdf_file_names = os.path.splitext(os.path.basename(path))
-            file_dirname = pdf_file_names[0]
+            pdf_file_names = Path(path).stem
         do_parse(
             output_dir=output_dir,
-            pdf_file_names=[file_dirname],
+            pdf_file_names=[pdf_file_names],
             pdf_bytes_list=[pdf_bytes_list],
             p_lang_list=['ch'],
             backend='hybrid-engine',
@@ -107,19 +108,19 @@ def file_parse(filename):
             start_page_id=0,
             end_page_id=None
         )
-    return find_md_file(output_dir)
+    return find_md_file(output_dir,path)
 
-def tool_file_parse(filename):
-    file_path = get_doc_path(filename)
+def tool_file_parse(path):
+    file_path = get_doc_path(path)
     tracker = DocumentTracker(manifest_dir)
-    booler,analyes =tracker.is_new_or_changed(file_path)#这个命名函数使用频率太高了看看怎么去改比较好
-    if booler == False:
-        print("文件已被处理过，直接输出md")
-        md_path = find_md_file(output_dir)
+    is_true,analyes =tracker.is_new_or_changed(file_path)#这个命名函数使用频率太高了看看怎么去改比较好
+    if not is_true :
+        logger.info("文件已被处理过直接返回.md")
+        md_path = find_md_file(output_dir,path)
         return md_path
-    print("文件首次加载，正在解析文件")
-    md_path = file_parse(filename)
-    tracker.mark_processed(file_path,1)
+    logger.info("文件首次加载正在解析中...")
+    md_path = file_parse(path)
+    tracker.mark_processed(file_path)
     return md_path
 if __name__=="__main__":
  #   user_file_input = input("输入文件名")

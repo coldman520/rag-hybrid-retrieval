@@ -14,3 +14,7 @@ output_dir/
 # ===== 系统文件 =====
 Thumbs.db
 Desktop.ini
+
+# ===== 测试缓存与运行日志 =====
+.pytest_cache/
+*.log
